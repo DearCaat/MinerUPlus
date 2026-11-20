@@ -12,8 +12,8 @@
   omission            the text layer and OXR both have a run the primary dropped (check/omissions.py): written as the
                       layer prints it, no judge (two readings against one).
 With a source document (source.py) its spelling settles a line-break word before usage and jev, and its reading settles
-a difference of letters or digits before the judges where the text layer does not hold the other reading (a source can
-be another version than the page). Omissions and look-alikes stay with the text layer: what the page prints there
+a difference of letters or digits before the judges where the text layer does not hold the other reading (the caller
+passes the PDF's own version; a source still renders some things otherwise than the page prints them). Omissions and look-alikes stay with the text layer: what the page prints there
 (a list marker, a dash) a source renders its own way.
 Disagreements in spacing or markup only are not judged (form, not content).
 """
@@ -285,16 +285,11 @@ def settle(pdf, subs, work, src=None, refs=None):
             s["usage"] = u
             v = src.hyphen(s["left"], s["primary"], s["oxr"], s.get("right", [])) if src else None
             if v is not None:
-                sv = "hyphen" if any(c in s[("primary", "oxr")[v]] for c in LB.HY) else "joined"
-                uv = "hyphen" if u["hyphen"] and not u["joined"] else "joined" if u["joined"] and not u["hyphen"] else None
-                # a source of another version than the page (11-02, PTA-04: the author manuscript writes
-                # 'over-expression', the publisher's page prints 'overexpression' mid-line): where the page's own
-                # usage says otherwise, neither is taken and the item goes to the caller. A source the caller
-                # declares the same version is the text of this place; the usage elsewhere is no evidence against it
-                if uv and uv != sv and not src.same_version:
-                    s["verdict"], s["by"] = "undecided", "source document against the document's usage"
-                else:
-                    s["verdict"], s["by"] = sv, "source document"
+                # the source is the text of this place: the caller passes the PDF's own version (11-20 文浩: version
+                # differences are the caller's to rule out, not mineru_plus's), and the document's usage elsewhere
+                # is no evidence against it (authors write a word both ways)
+                s["verdict"] = "hyphen" if any(c in s[("primary", "oxr")[v]] for c in LB.HY) else "joined"
+                s["by"] = "source document"
                 continue
             if u["hyphen"] and not u["joined"]:
                 s["verdict"], s["by"] = "hyphen", "document usage"

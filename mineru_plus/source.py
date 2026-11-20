@@ -1,8 +1,10 @@
 """The paper's source document, when the caller has one: JATS XML, the publisher's or arXiv's HTML, or the LaTeX source.
 
-A source holds the words the authors wrote. It is a witness of the printed page, not the page: a preprint's source can
-be another version, its tables and formulas are rendered differently, and a list marker or a citation may not be in
-it as printed. So it answers two questions only, and only where its text around the place is the parse's text:
+A source holds the words the authors wrote. The caller passes the PDF's own version (11-20 文浩: whether the source is
+that version is the caller's to make sure of; mineru_plus does not judge versions). It is still a witness of the
+printed page, not the page: its tables and formulas are rendered differently, a list marker or a citation may not be in
+it as printed, and the publisher's XML can differ from the print in a word (11-20, PTA-607: 'biopsies' in the XML,
+'biopies' printed). So it answers two questions only, and only where its text around the place is the parse's text:
 
   hyphen(left, a, b, right)   which of two spellings of a line-break word the source writes ('well-documented' or
                               'welldocumented'): the page prints a hyphen at the line end either way, so the text
@@ -21,6 +23,11 @@ hyphen question keeps hyphens. Nothing is fetched: the caller passes the files i
                 letters and digits: the one sharing most 6-letter shingles, at least half of the unit's; '' where none.
                 A spelling is asked of the passage, not of the whole source: a source writes a word both ways in
                 different places (11-20, PTA-607: 'biopsies' in one cell, 'biopies' printed in two)
+
+  share(keys)   the share of the parse's prose (its units' letters, 8-letter runs) the source holds: a source that holds
+                little of it is not this paper's text (11-20, 37 papers with their own source: 0.75-0.97; the lowest
+                are parses with much figure text, and an author manuscript or an arXiv v1 is not lower than the
+                publisher's XML, so the share tells no version apart)
 
   load(paths)   the source documents as one Source: .xml/.nxml (JATS or other XML), .html/.htm/.xhtml, .tex, or a
                 directory or .tar(.gz) of a LaTeX source
@@ -128,9 +135,8 @@ def hyphened(x):
 
 
 class Source:
-    def __init__(self, text, names=(), same_version=False):
+    def __init__(self, text, names=()):
         self.names = list(names)
-        self.same_version = same_version
         self.chars = len(text)
         self._l, self._h = letters(text), hyphened(text)
         self._p = [k for k in (_key(b) for b in re.split(r"\n\s*\n", text)) if len(k) >= 8]
@@ -138,6 +144,11 @@ class Source:
         for i, k in enumerate(self._p):
             for g in _shingles(k):
                 self._inv.setdefault(g, set()).add(i)
+
+    def share(self, keys):
+        allk = "\x00".join(self._p)
+        sh = [k[i:i + 8] for k in keys for i in range(len(k) - 7)]
+        return sum(g in allk for g in sh) / len(sh) if sh else None
 
     def passage(self, k):
         sh = _shingles(k)
@@ -172,8 +183,8 @@ class Source:
         return self._says(letters, self._l, left, a, b, right)
 
 
-def load(paths, same_version=False):
+def load(paths):
     paths = [p for p in (paths or []) if p]
     if not paths:
         return None
-    return Source(" ".join(_read(p) for p in paths), [Path(p).name for p in paths], same_version)
+    return Source(" ".join(_read(p) for p in paths), [Path(p).name for p in paths])

@@ -23,6 +23,7 @@ from .check import linebreak as LB, respace as RSP, punct as PU, judge_cache as 
 from .check import grade as GR, roi as RI, mathrender as MRN, spelling as SP
 
 VERSION = "0.5.16"
+SOURCE_SHARE_MIN = 0.5
 DETAILS = re.compile(r"<details>.*?</details>\n*", re.S)   # how MinerU's markdown wraps a figure transcription
 TOKEN = re.compile(r"[A-Za-z0-9]+(?:[.,][0-9]+)*")
 WS = re.compile(r"\s+")
@@ -293,7 +294,7 @@ def _move_figures(pdf, rdir, md):
     return DETAILS.sub(take, md), figs, undeclared
 
 
-def parse(pdf, out, sources=(), same_version=False):
+def parse(pdf, out, sources=(), same_version=False):    # same_version: no effect since 0.5.17
     """the PDF is read from a local copy: on a mounted Windows drive every page's text extraction goes back to the
     file (10-29: a mounted Windows drive, 27 pages: 14.7 s to extract all words against 0.2 s from the local disk; 527 of a run's
     820 s were text extraction)"""
@@ -301,7 +302,7 @@ def parse(pdf, out, sources=(), same_version=False):
     tmp = Path(tempfile.mkdtemp(prefix="mineru_plus_"))
     try:
         shutil.copyfile(src, tmp / src.name)
-        return _parse(tmp / src.name, out, src, SRC.load(sources, same_version))
+        return _parse(tmp / src.name, out, src, SRC.load(sources))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -515,13 +516,23 @@ def _parse(pdf, out, src, source=None):
         chn = cnt(lambda s: s.get("route") == "characters" and s.get("by", "").startswith("source document"))
         found = cnt(lambda s: s.get("source", "").endswith("the source document the other way"))
         against = cnt(lambda s: s.get("source_says") and not s.get("by", "").startswith("source document"))
+        share = source.share(SP.prose_keys(md))
+        # below this the source is not this paper's text: 37 papers with their own source held 0.75-0.97 (11-20)
+        low = share is not None and share < SOURCE_SHARE_MIN
         checks["source"] = {"files": source.names, "line-break words spelled": lbn,
+                            "share of the prose in the source": None if share is None else round(share, 3),
                             "of them both readers spelled alike": found, "letter differences settled": chn,
                             "the text layer holds the other reading": against,
                             "summary": f"source document {', '.join(source.names)}: spelled {lbn} line-break words "
                                        f"({found} of them both readers had spelled alike), settled {chn} differences "
                                        f"of letters or digits; at {against} the text layer holds the other reading "
-                                       f"(judged on the page as without a source)"}
+                                       f"(judged on the page as without a source); it holds "
+                                       f"{'?' if share is None else f'{share:.0%}'} of the parse's prose"
+                                       + (" — too little to be this paper's text: check that the source is this "
+                                          "paper, in the PDF's version" if low else "")}
+        if low:
+            unchecked.append(f"source document {', '.join(source.names)}: holds only {share:.0%} of the parse's "
+                             f"prose; it was used as given, check that it is this paper in the PDF's version")
     if not oxr_ok:
         checks["characters"]["summary"] = "not compared (the second reader failed); " + checks["characters"]["summary"]
     unchecked += ["page headers, footers and page numbers: checked against the text layer only (coverage); a "
@@ -701,12 +712,13 @@ def main(argv=None):
                     help="config file (default: $MINERU_PLUS_CONFIG, else ./mineru_plus.json)")
     ap.add_argument("--source", metavar="PATH", action="append", default=[],
                     help="the paper's source document, if you have it: JATS or other XML, HTML (arXiv, publisher), a .tex "
-                         "file, or a LaTeX source directory or .tar(.gz); repeatable. It settles line-break spellings and "
-                         "letter differences the text layer does not decide")
+                         "file, or a LaTeX source directory or .tar(.gz); repeatable. Pass the PDF's own version (the "
+                         "publisher's XML for the publisher's PDF, the arXiv source of that arXiv version): it settles "
+                         "line-break spellings and letter differences the text layer does not decide, and says which "
+                         "spelling the authors wrote where full.md differs from the text layer")
     ap.add_argument("--source-same-version", action="store_true",
-                    help="the source is the same version as the PDF (the publisher's XML or HTML for the publisher's "
-                         "PDF): its spelling of a line-break word stands where the PDF's mid-line usage differs; "
-                         "without it such a place is an open issue")
+                    help="no effect since 0.5.17, kept so existing calls run: a source is always taken as the PDF's "
+                         "own version, which the caller makes sure of")
     ap.add_argument("--cache", metavar="DIR",
                     help="keep the judges' answers in DIR across runs, so a rerun asks only what changed (default: "
                          "$MINERU_PLUS_CACHE, else the judge's \"cache\" entry in the config, else nothing is kept)")

@@ -76,6 +76,18 @@ def units(md):
             yield p, m.start(), False
 
 
+def prose_keys(md):
+    """the letters of each prose paragraph of full.md outside formulas (at least 30)"""
+    out = []
+    for raw, _, cell in units(md):
+        if not cell:
+            mk, _, fm, _ = unit_key(raw)
+            k = "".join(c for c, f in zip(mk, fm) if not f)
+            if len(k) >= 30:
+                out.append(k)
+    return out
+
+
 def shingles(k, n):
     return {k[i:i + n] for i in range(max(1, len(k) - n + 1))}
 

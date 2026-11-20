@@ -57,3 +57,12 @@ def test_source_is_asked_about_latin_words_only():
     assert not RS._source_may_spell("7", "†")
     s = {"primary": "2aI b", "oxr": "2ab"}
     assert RS._drops_letters(s, "oxr", "primary") and not RS._drops_letters(s, "primary", "oxr")
+
+
+def test_share_tells_this_paper_from_another():
+    # the share of the parse's prose a source holds: high for this paper's text, low for another paper's
+    src = SRC.Source("Intro\n\nWe trained a classifier on whole slide images of breast cancer biopsies from two centres."
+                     "\n\nResults were consistent across scanners.")
+    this = ["wetrainedaclassifieronwholeslideimagesofbreastcancerbiopsiesfromtwocentres"]
+    other = ["thesurveyrespondentsreportedhigherlevelsofsatisfactionwiththenewclinicalworkflow"]
+    assert src.share(this) > 0.9 and src.share(other) < 0.1 and src.share([]) is None
