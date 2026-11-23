@@ -19,8 +19,11 @@ an = lambda s: re.sub(r"[\W_]+", "", s or "").lower()
 
 
 def docdir(root, pta, doc):
-    a = root / f"{pta}__{doc}"
-    return a if a.exists() else root / pta / "parse" / doc
+    # three layouts: ROOT/PTA__doc, the paper line ROOT/PTA/parse/doc, an eval batch ROOT/PTA/doc
+    for d in (root / f"{pta}__{doc}", root / pta / "parse" / doc, root / pta / doc):
+        if d.exists():
+            return d
+    return root / pta / "parse" / doc
 
 
 def texts(x):
