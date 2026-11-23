@@ -238,7 +238,7 @@ They are not a benchmark.
 - **Time**: about 4 minutes for a 27-page paper. About 2:40 of this is spent in the two readers; the checks take
   about 1 minute.
 
-The full calibration is printed in every `report.md`.
+The full calibration is printed by `mineru-plus --calibration` (the same for every run of a version; each `report.json` records the version and commit).
 
 ## Limitations
 
@@ -315,7 +315,7 @@ pip install .
 mineru-plus paper.pdf out/ --config mineru_plus.json
 ```
 
-The command prints `report.md` and writes the output directory. Readers' outputs are cached in `out/readers/`, and
+The command writes the output directory and prints a short receipt: where full.md and issues.json are, the open issues by kind, and what was not checked (`--print-report` prints `report.md` instead). Readers' outputs are cached in `out/readers/`, and
 decision-judge answers are cached by question hash, so a rerun only asks what changed.
 
 To point a quote back to the PDF (for a reader, or an agent citing the paper):

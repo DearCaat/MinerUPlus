@@ -635,7 +635,11 @@ def _parse(pdf, out, src, source=None):
         "readers": dict(sorted({**metas, **{k: {"failed": v} for k, v in errs.items()}}.items(), key=lambda kv: kv[0] != "mineru")),
         "figures": {"figures": len(figs), "transcriptions_dropped": sum(f["in_markdown"] for f in figs),
                     "figures_without_text_layer": sum(f["text_layer_words_in_box"] == 0 for f in figs)},
-        "checks": checks, "backends": backend_report(), "calibration": CALIBRATION, "open_issues": len(issues),
+        "checks": checks, "backends": backend_report(),
+        # the same in every run of this version: not repeated here, printed by `mineru-plus --calibration`
+        "calibration": {"version": VERSION, "print": "mineru-plus --calibration"},
+        "open_issues": len(issues),
+        "open_issues_by_kind": dict(collections.Counter(i["kind"] for i in issues).most_common()),
         "unchecked": unchecked,
     }
     (out / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
@@ -690,14 +694,57 @@ def render(r):
              f"not kept.", ""]
     if r["checks"]:
         lines.append("## Measured on this document")
+        quiet = [k for k, v in r["checks"].items() if _found_nothing(v)]
         for k, v in r["checks"].items():
-            lines.append(f"- {k}: {v.get('summary', v)}")
+            if k not in quiet:
+                lines.append(f"- {k}: {v.get('summary', v)}")
+        if quiet:
+            lines.append(f"- found nothing: {', '.join(quiet)} (each check's counts in report.json)")
+    cal = r["calibration"]
     lines += ["", *_backend_lines(r), "## How far the checks can be trusted (tool calibration)",
-              *[f"- {k}: {v}" for k, v in r["calibration"].items()]]
+              *([f"- {k}: {v}" for k, v in cal.items()] if "print" not in cal else
+                [f"Measured once on test sets, the same for every run of {cal['version']}: `{cal['print']}` prints it."])]
     if r["unchecked"]:
         lines += ["", "## Not checked", *[f"- {u}" for u in r["unchecked"]]]
     lines += ["", f"## Open issues: {r['open_issues']} (issues.json)"]
     return "\n".join(lines) + "\n"
+
+
+def _found_nothing(v):
+    """a check whose counts are all zero and that holds no list or table of findings"""
+    if not isinstance(v, dict):
+        return False
+    rest = {k: x for k, x in v.items() if k != "summary"}
+    nums = [x for x in rest.values() if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    return bool(nums) and all(x == 0 for x in nums) and not any(isinstance(x, (list, dict)) and x for x in rest.values())
+
+
+def receipt(r, out):
+    """what the command prints: what was written where, what is left to the caller, what was not checked; the
+    per-check measurements are in report.md and report.json"""
+    out = Path(out)
+    s = r["scope"]
+    failed = [k for k, v in r["readers"].items() if "failed" in v]
+    ch = r["checks"].get("characters", {})
+    lines = [f"mineru_plus {r['version']} ({r.get('commit') or 'no commit'}) — {r['input']}",
+             f"{s['pages']} pages" + (f", no text layer on pages {s['pages_without_text_layer']}"
+                                      if s["pages_without_text_layer"] else "")
+             + (f"; READER FAILED: {', '.join(failed)}" if failed else ""),
+             f"full.md: {out / 'full.md'}" + (f" ({ch['edits_written']} written by mineru_plus, checks/edits.json)"
+                                              if "edits_written" in ch else ""),
+             f"open issues: {r['open_issues']} in {out / 'issues.json'}"
+             + (": " + ", ".join(f"{k} {n}" for k, n in r.get("open_issues_by_kind", {}).items())
+                if r["open_issues"] else "")]
+    if r["unchecked"]:
+        lines += ["not checked:", *[f"- {u}" for u in r["unchecked"]]]
+    lines.append(f"what each check measured: {out / 'report.md'} (report.json)")
+    return "\n".join(lines) + "\n"
+
+
+def calibration_text():
+    measured = "; ".join(f"{role} {_fmt(m)}" for role, m in MEASURED_WITH.items())
+    return "\n".join([f"# mineru_plus {VERSION}: how far the checks can be trusted (tool calibration)",
+                      f"Measured with: {measured}.", *[f"- {k}: {v}" for k, v in CALIBRATION.items()]]) + "\n"
 
 
 REQUIRED_ROLES = ("primary_reader", "decision_judge", "page_judge")
@@ -722,9 +769,19 @@ def main(argv=None):
     ap.add_argument("--cache", metavar="DIR",
                     help="keep the judges' answers in DIR across runs, so a rerun asks only what changed (default: "
                          "$MINERU_PLUS_CACHE, else the judge's \"cache\" entry in the config, else nothing is kept)")
-    ap.add_argument("pdf", help="the PDF to parse")
-    ap.add_argument("out_dir", help="the output directory")
+    ap.add_argument("--print-report", action="store_true",
+                    help="print report.md instead of the short receipt (report.md is written either way)")
+    ap.add_argument("--calibration", action="store_true",
+                    help="print how far the checks can be trusted (measured once on test sets, the same for every run "
+                         "of this version) and exit")
+    ap.add_argument("pdf", nargs="?", help="the PDF to parse")
+    ap.add_argument("out_dir", nargs="?", help="the output directory")
     a = ap.parse_args(argv)
+    if a.calibration:
+        print(calibration_text(), end="")
+        return
+    if not (a.pdf and a.out_dir):
+        ap.error("the PDF and the output directory are required")
     JC.use(a.cache)
     try:
         config.load(a.config)
@@ -736,7 +793,8 @@ def main(argv=None):
         backends.get("second_reader")
     except config.ConfigError as e:          # the run goes on without a second reading, and says so in its report
         print(f"mineru_plus: warning: {e}", file=sys.stderr)
-    print(render(parse(a.pdf, a.out_dir, a.source, a.source_same_version)))
+    r = parse(a.pdf, a.out_dir, a.source, a.source_same_version)
+    print(render(r) if a.print_report else receipt(r, a.out_dir), end="")
 
 
 if __name__ == "__main__":

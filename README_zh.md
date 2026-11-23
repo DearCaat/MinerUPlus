@@ -128,7 +128,7 @@ Figures: 4 (figures.json: page, box, image); a picture's text is not read: 4 tra
 |---|---|
 | `full.md` | 解析结果：主读取器的读法，写入了已定下的修正，图的转写已移出 |
 | `issues.json` | 没定下的地方，交给调用方：类型、页码、两种读法、截图路径 |
-| `report.md`、`report.json` | 本次运行的质量说明：比对了什么、改了什么、什么没查，以及各工具的校准数据 |
+| `report.md`、`report.json` | 本次运行的质量说明：比对了什么、改了什么、什么没查（工具校准由 `mineru-plus --calibration` 打印） |
 | `sections.json` | 章节：标题、层级（按标题编号的深度定）、页码范围 |
 | `quote_index.json` | 每节原文和去空白后的版本，供逐字核对引文 |
 | `positions.json` | `full.md` 每段文字印在 PDF 的哪里：字符偏移 → 页码和每行一个框；文字层有这些词时精确到词 |
@@ -182,7 +182,7 @@ MinerUPlus 不是识别模型，它调用读取器（MinerU），再核对读取
 - **留出集**：6 篇开发时没用过的论文，验收 6/6 通过。比对了 87,624 个词，其中 83,338 个和第二读取器一致。
 - **耗时**：一篇 27 页的论文约 4 分钟。两个读取器约占 2 分 40 秒，核对约 1 分钟。
 
-完整的校准数据写在每份 `report.md` 里。
+完整的校准数据由 `mineru-plus --calibration` 打印（同一版本每次运行都一样；每份 `report.json` 记有版本和提交号）。
 
 ## 局限
 
@@ -245,7 +245,7 @@ pip install .
 mineru-plus paper.pdf out/ --config mineru_plus.json
 ```
 
-命令会打印 `report.md` 并写出输出目录。读取器的输出缓存在 `out/readers/`，判定器的回答按题目哈希缓存，重跑时只问改动过的题。
+命令写出输出目录，并打印一张简短回执：full.md 和 issues.json 在哪、未关 issue 按类别的条数、哪些没查（`--print-report` 改为打印 `report.md`）。读取器的输出缓存在 `out/readers/`，判定器的回答按题目哈希缓存，重跑时只问改动过的题。
 
 引用原文时回指 PDF 位置（给读者，或给引用论文的 agent）：
 
