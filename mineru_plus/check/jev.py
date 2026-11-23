@@ -2,10 +2,45 @@
 The requests go to the decision_judge backend (mineru_plus/backends): a gateway helper, or an OpenAI-compatible chat
 endpoint, as the config file says. The question, the option order and the caching by question hash are here; the
 backend only answers."""
-import hashlib, json
+import base64, hashlib, json, re
 from pathlib import Path
 from .. import backends
 from . import judge_cache as JC
+
+
+DATA_URI = re.compile(r"data:image/(\w+);base64,(.*)", re.S)
+
+
+def _keep_images_once(fin, d):
+    """the request file as kept after the run: each image written once to d as <sha256>.<ext> and named in the
+    request by its sha256 and file (relative to the request file), not inlined. Both option orders and many questions
+    show the same crop, and the inlined copies made these files the largest of a run (11-23: 201 MB of 439 MB in the
+    26-document eval, up to 26 MB for one file); the record of what was asked stays exact"""
+    if not fin.exists():
+        return
+    lines, changed = [], False
+    for l in fin.read_text().splitlines():
+        x = json.loads(l)
+        imgs = x.get("images")
+        if imgs:
+            out = []
+            for im in imgs:
+                m = DATA_URI.fullmatch(im) if isinstance(im, str) else None
+                if not m:
+                    out.append(im)
+                    continue
+                raw = base64.b64decode(m.group(2))
+                h = hashlib.sha256(raw).hexdigest()
+                f = d / f"{h}.{m.group(1)}"
+                if not f.exists():
+                    d.mkdir(parents=True, exist_ok=True)
+                    f.write_bytes(raw)
+                out.append({"sha256": h, "file": str(f.relative_to(fin.parent))})
+                changed = True
+            x["images"] = out
+        lines.append(json.dumps(x, ensure_ascii=False))
+    if changed:
+        fin.write_text("\n".join(lines) + "\n")
 
 
 def ask(questions, work, tag, min_p=None):
@@ -44,6 +79,7 @@ def ask(questions, work, tag, min_p=None):
                     f.write(json.dumps({"id": line["id"], "ok": True, "answers": a, "cached": True}) + "\n")
     if questions:
         judge.run(fin, fout)     # resumes from the out file; failed requests are asked again
+        _keep_images_once(fin, work / "images")
     if lines and cache is not None and fout.exists():
         asked = {line["id"]: line for line in lines}
         for x in map(json.loads, fout.read_text().splitlines()):
