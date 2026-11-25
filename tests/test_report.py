@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from mineru_plus import backends, config, run  # noqa: E402
 
-PATHS = "/nonexistent/private/tool-call.py"    # stands in for a local helper path; must never reach the report
+# stands in for a local helper path; must never reach the report. It exists: a script option naming no file fails at once
+PATHS = str(Path(tempfile.mkdtemp(prefix="private_")) / "tool-call.py")
+Path(PATHS).write_text("")
 
 # The config of the measured setup, except that the page judge runs through agy (a command, so the model is not named).
 MEASURED_LIKE = {

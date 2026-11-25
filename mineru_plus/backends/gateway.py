@@ -38,7 +38,7 @@ def _tool(tool_call, tool, pdf, out_dir, *extra, row=None):
 
 class PrimaryReader:
     def __init__(self, spec):
-        self.tool_call = spec.require("tool_call")
+        self.tool_call = spec.require_file("tool_call")
         self.tier = spec.get("tier", "advanced")
 
     def info(self):
@@ -58,7 +58,7 @@ class PrimaryReader:
 
 class SecondReader:
     def __init__(self, spec):
-        self.tool_call = spec.require("tool_call")
+        self.tool_call = spec.require_file("tool_call")
 
     def info(self):
         return {"tool": "oxr"}
@@ -82,7 +82,7 @@ class SecondReader:
 
 class DecisionJudge:
     def __init__(self, spec):
-        self.jev_call = spec.require("jev_call")
+        self.jev_call = spec.require_file("jev_call")
         self.model = spec.require("model")
         self.jobs = int(spec.get("jobs", 24))
 

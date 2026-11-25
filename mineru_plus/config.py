@@ -40,6 +40,22 @@ class Spec(dict):
             raise self.fail(f"option '{key}' is required")
         return v
 
+    def require_file(self, key):
+        """an option naming a script: it must exist. Where it does not, the error names the option and, when a script
+        of that name sits in another skill of the same plugin, that path (11-24, MinerUPlus#1: agents 0.2 renamed
+        skills/executing-model-combinations to skills/calling-models, and every run stopped at the first reader with
+        python's "can't open file", naming neither the option nor the new place)"""
+        v = Path(os.path.expanduser(str(self.require(key))))
+        if v.is_file():
+            return str(v)
+        hint = ""
+        skills = next((a for a in v.parents if a.name == "skills"), None)
+        if skills is not None and skills.is_dir():
+            found = sorted(str(f) for f in skills.glob(f"*/scripts/{v.name}") if f.is_file())
+            if found:
+                hint = f"; the plugin has it at {', '.join(found)} (a renamed skill?)"
+        raise self.fail(f"option '{key}': no file {v}{hint}")
+
     def secret(self, key):
         """The value of the environment variable that option `key` names; None when the option is absent."""
         name = self.get(key)
