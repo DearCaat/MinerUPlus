@@ -17,6 +17,7 @@ import pymupdf
 from pathlib import Path
 from . import profile as PR, repair as RP, margins as MG, positions as PS, marks as MK
 from .readers import mineru as MR, oxr as OX
+from .check import colorder as CO
 from .check import unread as UR, dropped as DR, reflow as RF, table_layer as TL, omissions as OM, two_readings as TR, resolve as RS, coverage as CV, tables as TB, equations as EQ
 from . import layer as LY, sections as SC, backends, config, source as SRC, linenums as LN
 from .check import linebreak as LB, respace as RSP, punct as PU, judge_cache as JC, accents as AC, confirm as CF
@@ -71,6 +72,9 @@ CALIBRATION = {   # tool-level measurements behind the checks; per-document numb
         "breaks, with floats between, joined by jev: of 240 joins in 31 documents the 44 with an upper-case "
         "continuation all right, 25 sampled lower-case ones all right; one wrong join (a heading typed as text) led to "
         "the rule that only a paragraph skips blocks",
+    "reading order against the page layout (11-27, 63 documents, 571 pages compared)": "3 blocks flagged, each a "
+        "fault of full.md on the page image (a link in the wrong paragraph, 2 badges written as text); of 400 "
+        "misplacements seeded into those pages 369 flagged (90 of 101 across columns)",
     "OXR (10-28)": "OXR itself corrects about half of printed letter typos and turns middle dots into periods; where both "
                    "readings agree on a corrected form nothing is flagged",
     "line-break spelling (10-28, 110 items labelled by document usage)": "jev decided 109, 108 right",
@@ -336,6 +340,11 @@ def _parse(pdf, out, src, source=None):
     pdf, out = Path(pdf), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
+    timing, mark = {}, [t0]
+
+    def lap(name):                       # wall seconds per stage, in report.json (11-23: a slower batch could not
+        now = time.time()                # be traced to a stage, report.json had the total only)
+        timing[name] = round(now - mark[0], 1); mark[0] = now
     prof = PR.profile(pdf)
     (out / "profile.json").write_text(json.dumps(prof, indent=1))
 
@@ -352,6 +361,7 @@ def _parse(pdf, out, src, source=None):
     [t.start() for t in th]; [t.join() for t in th]
     if "mineru" in errs:
         raise RuntimeError("primary reader failed: " + errs["mineru"])
+    lap("readers")
 
     # line numbers in a page margin: out of the running text, one side note per page (linenums.py)
     lnst, lni = LN.apply(pdf, mdir)
@@ -387,6 +397,7 @@ def _parse(pdf, out, src, source=None):
     subs = [s for s in subs if not any(OM.overlaps(o, s) for o in om)] + om
     subs = RS.settle(pdf, subs, out / "checks", source, LB.reference_boxes(mdir))
     md, edits, open_items = RP.apply(md0, MR.pages(mdir), subs)
+    lap("two readings")
     # words the primary broke with spaces, joined where the page's layer has the word and never its pieces in a row
     # (check/respace.py); their pieces are no longer text only the primary read
     md, sedits, sissues, joined, scount = RSP.apply(pdf, mdir, md, layer_pages, oxp,
@@ -408,6 +419,7 @@ def _parse(pdf, out, src, source=None):
                           f"inline formulas the primary misread, retyped from the layer), not at "
                           f"{dcount.get('not printed', 0)} (the layer is wrong there), "
                           f"{dcount.get('undecided', 0)} undecided"}
+    lap("text layer")
     # sentences a page or column break cuts, with floats between the halves (check/reflow.py)
     found_r = RF.judge(RF.find(mdir, md), out / "checks" / "reflow")
     md, redits, rissues, rcount = RF.apply(md, found_r)
@@ -420,6 +432,7 @@ def _parse(pdf, out, src, source=None):
                          f"the next block ({rcount.get('next block starts a new sentence', 0)} of them because it starts a "
                          f"new sentence: a heading or author line typed as text), {rcount.get('undecided', 0)} undecided; "
                          f"{len(rissues)} open issues"}
+    lap("reflow")
     # tables against the text layer, cell by cell (check/table_layer.py)
     found_t = TL.judge(pdf, TL.find(pdf, mdir, layer_pages), out / "checks" / "tables", oxp)
     md, tedits, tissues, tcount = TL.apply(md, mdir, found_t)
@@ -483,7 +496,8 @@ def _parse(pdf, out, src, source=None):
         issues.append({"kind": "repair rejected by acceptance", "detail": acc})
         md, edits = md0, []
     (out / "checks" / "disagreements.json").write_text(json.dumps(subs, ensure_ascii=False, indent=1))
-    (out / "checks" / "edits.json").write_text(json.dumps(edits, ensure_ascii=False, indent=1))
+    (out / "edits.json").write_text(json.dumps(edits, ensure_ascii=False, indent=1))
+    lap("tables and later checks")
     groups = substitution_groups(subs)
     (out / "checks" / "substitutions.json").write_text(json.dumps(groups, ensure_ascii=False, indent=1))
     issues += [{"kind": "disagreement", **x} for x in open_items]
@@ -604,6 +618,23 @@ def _parse(pdf, out, src, source=None):
     (out / "figures.json").write_text(json.dumps([{k: f.get(k) for k in ("page", "type", "bbox", "image_path",
                                                                            "text_layer_words_in_box")} for f in figs],
                                                  indent=1, ensure_ascii=False))
+    lap("formulas and sections")
+    # reading order of the running text against the page layout (check/colorder.py, MinerUPlus#2)
+    oi, ost = CO.check(mdir, md)
+    issues += oi
+    checks["reading_order"] = {**ost, "summary": f"{ost.get('pages compared', 0)} pages' text blocks compared with the "
+                               f"order their layout fixes: {ost.get('blocks out of layout order', 0)} blocks on "
+                               f"{ost.get('pages out of layout order', 0)} pages stand elsewhere in full.md (open issues); "
+                               f"{ost.get('blocks not found once in full.md', 0)} blocks not found once in full.md, "
+                               f"not compared"}
+    unchecked.append("reading order inside one block (lines of two columns the reader merged into one block) and "
+                     "pages laid out right to left: not checked")
+    # 11-27: 'Check for updates' badges were written as body text on 5 of the 63 dev documents; the picture test
+    # (margins.py) asks jev only of margin blocks, and of the 1329 short body blocks 160 are not confirmed by the
+    # layer, most of them printed form headings: leaving out what jev calls a picture there is not yet measured
+    unchecked.append("logos and badges the reader typed as body text (a 'Check for updates' badge under the title): "
+                     "not told from printed text, written as read")
+    lap("reading order")
     # issues a look at the page settles (check/confirm.py): closed where jev and the page judge both see the parse print
     # what the page prints (11-18: of the paper line's issues 3 in 4 were settled 'no change', each by an agent session)
     issues = GR.apply(issues, MR.pages(mdir))           # what a real error there would cost; reported, not acted on
@@ -622,14 +653,15 @@ def _parse(pdf, out, src, source=None):
                                                                           if k != "not placed")
                      + f"; {rst.get('not placed', 0)} not placed (roi_missing gives the reason)"}
     (out / "issues.json").write_text(json.dumps(issues, indent=1, ensure_ascii=False))
+    lap("confirm and place issues")
 
     blocks = MR.blocks(mdir)
     types = {}
     for b in blocks:
         types[b["type"]] = types.get(b["type"], 0) + 1
     report = {
-        "tool": "mineru_plus", "version": VERSION, "commit": _commit(), "input": str(src), "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "wall_s": round(time.time() - t0, 1),
+        "tool": "mineru_plus", "version": VERSION, "commit": COMMIT, "input": str(src), "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "wall_s": round(time.time() - t0, 1), "timing_s": timing,
         "scope": {"pages": prof["n_pages"], "pages_without_text_layer": prof["pages_without_text_layer"],
                   "blocks_by_type": types},
         "readers": dict(sorted({**metas, **{k: {"failed": v} for k, v in errs.items()}}.items(), key=lambda kv: kv[0] != "mineru")),
@@ -650,9 +682,15 @@ def _parse(pdf, out, src, source=None):
 def _commit():
     """the git commit the code runs from, '+dirty' with uncommitted changes; None outside a checkout. A rerun is
     traced to its code by this, not by the package version, which changes only with releases (11-05: 13 of the paper
-    line's 26 parses could not be traced to a commit)"""
+    line's 26 parses could not be traced to a commit). Read once, when the code is loaded (COMMIT below): a process
+    that keeps running while the checkout is updated still runs the old code, and must not report the new commit
+    (MinerUPlus#3). Only the checkout whose top level is this package's parent counts: an installed copy outside a
+    checkout must not report the commit of a repository it happens to sit in."""
     root = Path(__file__).resolve().parent.parent
     try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True, timeout=10)
+        if top.returncode or Path(top.stdout.strip()).resolve() != root:
+            return None
         h = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
         if h.returncode:
             return None
@@ -661,6 +699,9 @@ def _commit():
         return h.stdout.strip() + ("+dirty" if d.stdout.strip() else "")
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+COMMIT = _commit()
 
 
 def backend_report():
@@ -685,7 +726,7 @@ def _backend_lines(r):
 
 def render(r):
     s, fg = r["scope"], r["figures"]
-    lines = [f"# mineru_plus {r['version']} — {Path(r['input']).name}", "",
+    lines = [f"# mineru_plus {r['version']} ({r.get('commit') or 'no commit'}) — {Path(r['input']).name}", "",
              f"{s['pages']} pages" + (f"; no text layer on pages {s['pages_without_text_layer']}"
                                       if s["pages_without_text_layer"] else "; every page has a text layer") + ".",
              "Readers: " + ", ".join(f"{k}" + (" (FAILED)" if "failed" in v else "") for k, v in r["readers"].items()) + ".",
@@ -706,7 +747,8 @@ def render(r):
                 [f"Measured once on test sets, the same for every run of {cal['version']}: `{cal['print']}` prints it."])]
     if r["unchecked"]:
         lines += ["", "## Not checked", *[f"- {u}" for u in r["unchecked"]]]
-    lines += ["", f"## Open issues: {r['open_issues']} (issues.json)"]
+    lines += ["", f"## Open issues: {r['open_issues']} (issues.json)",
+              *[f"- {k}: {n}" for k, n in r.get("open_issues_by_kind", {}).items()]]
     return "\n".join(lines) + "\n"
 
 
@@ -730,7 +772,7 @@ def receipt(r, out):
              f"{s['pages']} pages" + (f", no text layer on pages {s['pages_without_text_layer']}"
                                       if s["pages_without_text_layer"] else "")
              + (f"; READER FAILED: {', '.join(failed)}" if failed else ""),
-             f"full.md: {out / 'full.md'}" + (f" ({ch['edits_written']} written by mineru_plus, checks/edits.json)"
+             f"full.md: {out / 'full.md'}" + (f" ({ch['edits_written']} written by mineru_plus, edits.json)"
                                               if "edits_written" in ch else ""),
              f"open issues: {r['open_issues']} in {out / 'issues.json'}"
              + (": " + ", ".join(f"{k} {n}" for k, n in r.get("open_issues_by_kind", {}).items())

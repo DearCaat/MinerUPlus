@@ -105,7 +105,7 @@ Figures: 4 (figures.json: page, box, image); a picture's text is not read: 4 tra
    ▼                                  ▼
  定下的：写回 full.md，              没定下的：写进 issues.json，
  每处改动连同依据记在                附页码、两种读法和页面截图
- checks/edits.json
+ edits.json
    │
  验收：修过的 markdown 和原文的词多重集之差，必须正好等于各处改动声明的词
 ```
@@ -116,6 +116,7 @@ Figures: 4 (figures.json: page, box, image); a picture's text is not read: 4 tra
 - **判定器只看核过的截图**：截图位置由文本层定，然后先问判定器这张图是否完整显示了这段文字（前 2 个词、有争议的部分、后 2 个词）。不通过就扩大再问；没有一张通过，这一处就不判，作为未决问题交还。37 篇论文的 396 处里，380 张截图通过；没通过的 16 处大多本来就没东西可截（页面上不印的符号、图里的文字）。
 - **"定不了"是合法答案**：它附截图交还给调用方，不去猜。
 - **没查的也说**：没有文本层的页面写进报告的"未核对"一节。
+- **阅读顺序按版面核对**：每页正文块在 full.md 里的先后，和版面的两种读法比对：按栏缝分栏（同一横带内从左到右，栏内从上到下），以及递归 XY 切分。两种读法都认为位置不对的块，作为 `reading order` 类的未决问题交还，附截图和它在页面上应接的那段文字；full.md 不重排。图、表、图注和页边注放在哪都行。不查：一个块内部各行的先后，以及从右往左排版的页面（report.md 列出这两项）。
 - **不读图**：读取器对图的转写从 full.md 移出、不保留；页边的 logo 和徽标（由 jev 与印刷文字区分）不收。
 
 ## 输出
@@ -128,12 +129,13 @@ Figures: 4 (figures.json: page, box, image); a picture's text is not read: 4 tra
 |---|---|
 | `full.md` | 解析结果：主读取器的读法，写入了已定下的修正，图的转写已移出 |
 | `issues.json` | 没定下的地方，交给调用方：类型、页码、两种读法、截图路径 |
+| `edits.json` | mineru_plus 对主读取器读法的每一处改动：页码、位置、改前改后、依据（一处没改也写空列表） |
 | `report.md`、`report.json` | 本次运行的质量说明：比对了什么、改了什么、什么没查（工具校准由 `mineru-plus --calibration` 打印） |
 | `sections.json` | 章节：标题、层级（按标题编号的深度定）、页码范围 |
 | `quote_index.json` | 每节原文和去空白后的版本，供逐字核对引文 |
 | `positions.json` | `full.md` 每段文字印在 PDF 的哪里：字符偏移 → 页码和每行一个框；文字层有这些词时精确到词 |
 | `figures.json` | 读取器找到的每一张图和图表：页、框、图片；不含读取器对图的转写 |
-| `checks/` | 每处不一致的处理路径、判定和依据；`edits.json`；判定器的请求和截图 |
+| `checks/` | 每处不一致的处理路径、判定和依据；判定器的请求和截图 |
 | `readers/` | 两个读取器的原始输出，未经改动 |
 
 ## 和同类产品的比较（截至 2026-10-30）
@@ -157,7 +159,7 @@ MinerUPlus 不是识别模型，它调用读取器（MinerU），再核对读取
 | [Mistral OCR](https://docs.mistral.ai/capabilities/document_ai/basic_ocr) | – | 页、块或词三级（`confidence_scores_granularity`） | – | – | – |
 | [Azure Document Intelligence](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/concept/accuracy-confidence)、[Google Document AI](https://docs.cloud.google.com/document-ai/docs/handle-response)、[AWS Textract](https://docs.aws.amazon.com/textract/latest/APIReference/API_Block.html) | – | 词级或块级（0–1；Textract 为 0–100） | – | – | – |
 | [Reducto](https://docs.reducto.ai/parse/overview) | – | 块级（如 `"high"`） | – | – | – |
-| **MinerUPlus** | 每个词都和文本层核对 | –（改为说明查了什么、改了什么、什么没查） | 文本层 + 独立的第二读取器 + 判定器看页面截图 | `issues.json`，每条附页面截图 | `checks/edits.json`，每处附依据 |
+| **MinerUPlus** | 每个词都和文本层核对 | –（改为说明查了什么、改了什么、什么没查） | 文本层 + 独立的第二读取器 + 判定器看页面截图 | `issues.json`，每条附页面截图 | `edits.json`，每处附依据 |
 
 "–" 表示该工具现行文档里没有这项功能；"未说明" 表示我们没找到任何说法。
 
@@ -246,6 +248,18 @@ mineru-plus paper.pdf out/ --config mineru_plus.json
 ```
 
 命令写出输出目录，并打印一张简短回执：full.md 和 issues.json 在哪、未关 issue 按类别的条数、哪些没查（`--print-report` 改为打印 `report.md`）。读取器的输出缓存在 `out/readers/`，判定器的回答按题目哈希缓存，重跑时只问改动过的题。
+
+### 更新何时生效、怎么确认跑的是哪版
+
+每次调用 `mineru-plus` 都是一个新进程，载入调用那一刻安装或检出的代码。`git pull` 或 `pip install` 之后，下一次调用
+就用新代码；已经在跑的那次用它启动时的代码跑完。调用命令的 agent 会话不用重开；但在 Python 进程里 import 了
+`mineru_plus` 的，要重启那个进程才换成新代码。每份输出都写明跑的是什么：`report.md` 和回执的第一行写版本号和 git
+提交（检出里有未提交的改动时带 `+dirty`，检出之外安装的副本写 `no commit`），`report.json` 里是 `version` 和
+`commit`。提交号在进程启动时读取，跑的途中更新检出不会改掉这次运行的标注。下一次调用会跑哪版，可以这样看：
+
+```bash
+python -c "from mineru_plus import run; print(run.VERSION, run.COMMIT)"
+```
 
 引用原文时回指 PDF 位置（给读者，或给引用论文的 agent）：
 

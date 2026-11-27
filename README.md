@@ -120,7 +120,7 @@ reader    (page image     (born-digital
                   ┌───────────────────────────┴───────────────────────────┐
                   ▼                                                       ▼
    settled: written into full.md, each edit                 not settled: issues.json, with page,
-   recorded in checks/edits.json with its source             both readings and a crop of the page
+   recorded in edits.json with its source                    both readings and a crop of the page
                   │
    acceptance: the token multiset of the repaired markdown must differ from the
    original by exactly the tokens the edits declare
@@ -138,6 +138,12 @@ Design rules:
   (a symbol the page does not print, text inside a figure).
 - **"Undecided" is a valid answer.** It goes back to the calling agent with a crop instead of being guessed.
 - **Report what was not checked.** Pages with no text layer are listed in the report as unchecked.
+- **Reading order is checked against the page layout.** On each page the order of the text blocks in full.md is
+  compared with two readings of the layout: columns split at their gutters (read left to right within a band,
+  top to bottom within a column) and a recursive XY-cut. A block that both readings put elsewhere is an open issue
+  of kind `reading order`, with its crop and the text it follows on the page; full.md is not reordered. Figures,
+  tables, captions and margin notes may stand anywhere. Not checked: the order of lines inside one block, and pages
+  laid out right to left (report.md lists both).
 - **A picture's text is not read.** The reader's transcriptions of figures are taken out of full.md and not kept,
   and logos and badges in the margins (jev tells them from printed text) are left out.
 
@@ -149,12 +155,13 @@ One PDF in, one directory out:
 |---|---|
 | `full.md` | the parse: primary reading with settled corrections written in and figure transcriptions moved out |
 | `issues.json` | what the run could not settle, for the calling agent: kind, page, both readings, crop path |
+| `edits.json` | every change mineru_plus made to the primary reading: page, place, before and after, and its basis (an empty list when it made none) |
 | `report.md`, `report.json` | the quality statement of the run: what was compared, what was corrected, what was not checked, tool calibration |
 | `sections.json` | sections with title, level (from the heading's numbering) and page range |
 | `quote_index.json` | per-section text and whitespace-normalised text, for verbatim quote checks |
 | `positions.json` | where each stretch of `full.md` is printed in the PDF: character offsets → page and one box per printed line, word by word where the text layer has the words |
 | `figures.json` | every figure and chart the reader found: page, box and image; not the reader's transcription of it |
-| `checks/` | every disagreement with its route, verdict and source; `edits.json`; judge requests and crops |
+| `checks/` | every disagreement with its route, verdict and source; judge requests and crops |
 | `readers/` | the untouched output of both readers |
 
 In the outputs, `jev` names the decision judge and `Gemini` the page judge (the components we
@@ -202,7 +209,7 @@ What current tools return besides the text:
 | [Mistral OCR](https://docs.mistral.ai/capabilities/document_ai/basic_ocr) | – | page, block or word (`confidence_scores_granularity`) | – | – | – |
 | [Azure Document Intelligence](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/concept/accuracy-confidence), [Google Document AI](https://docs.cloud.google.com/document-ai/docs/handle-response), [AWS Textract](https://docs.aws.amazon.com/textract/latest/APIReference/API_Block.html) | – | per word or block (0–1; Textract 0–100) | – | – | – |
 | [Reducto](https://docs.reducto.ai/parse/overview) | – | per block (e.g. `"high"`) | – | – | – |
-| **MinerUPlus** | every word checked against the layer | – (instead: what was checked, corrected, not checked) | text layer + a second, independent reader + judges on page crops | `issues.json`, each with a page crop | `checks/edits.json`, each with its source |
+| **MinerUPlus** | every word checked against the layer | – (instead: what was checked, corrected, not checked) | text layer + a second, independent reader + judges on page crops | `issues.json`, each with a page crop | `edits.json`, each with its source |
 
 "–" means the tool's current docs do not describe the feature; "not documented" means we could not find a statement
 either way.
@@ -317,6 +324,21 @@ mineru-plus paper.pdf out/ --config mineru_plus.json
 
 The command writes the output directory and prints a short receipt: where full.md and issues.json are, the open issues by kind, and what was not checked (`--print-report` prints `report.md` instead). Readers' outputs are cached in `out/readers/`, and
 decision-judge answers are cached by question hash, so a rerun only asks what changed.
+
+### Updates, and which code ran
+
+Each `mineru-plus` call is a new process that loads the code installed or checked out at that moment. After a
+`git pull` or `pip install`, the next call runs the new code; a call already running finishes on the code it started
+with. An agent session that calls the command does not need restarting, but a Python process that imported
+`mineru_plus` keeps the code it imported until it restarts. Every output says what ran: the first line of `report.md`
+and of the receipt give the version and the git commit (`+dirty` when the checkout has uncommitted changes, `no
+commit` for an installed copy outside a checkout), and `report.json` has them as `version` and `commit`. The commit is
+read when the process starts, so updating the checkout during a run does not relabel that run. To see what the next
+call will run:
+
+```bash
+python -c "from mineru_plus import run; print(run.VERSION, run.COMMIT)"
+```
 
 To point a quote back to the PDF (for a reader, or an agent citing the paper):
 

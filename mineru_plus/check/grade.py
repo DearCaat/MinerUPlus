@@ -8,7 +8,8 @@ classes, differences of punctuation or spaces only were edits more often than th
 and only side notes had none (0 of 38). A low grade is therefore no sign that nothing is wrong.
 
   high    a table, or a number in the text: what results and methods are read from
-  medium  other text, captions, lists and formulas, and issues that are not placed in a block
+  medium  other text, captions, lists and formulas, and issues that are not placed in a block; a block read in
+          another order than the page's layout (no character of it is in doubt, so its digits do not raise it)
   low     page headers and footers, page numbers and side notes
 The grade is read from the issue's kind, its block's type and the characters the two readings differ in; nothing is
 guessed, and where neither tells, the grade is medium."""
@@ -18,6 +19,7 @@ MARGIN = {"header", "footer", "page_number", "aside_text"}
 TABLE = {"table"}
 LOW_KINDS = {"margin text differs from the text layer"}
 HIGH_KINDS = {"table", "second reader failed"}
+ORDER_KINDS = {"reading order"}
 
 
 def _type(issue, types):
@@ -47,6 +49,8 @@ def grade(issue, types):
         return "high", f"{'a table' if kind == 'table' or typ in TABLE else kind}"
     if kind in LOW_KINDS or typ in MARGIN:
         return "low", f"a page header, footer, page number or side note ({typ or kind})"
+    if kind in ORDER_KINDS:
+        return "medium", f"the order of {typ or 'text'} blocks"
     if kind != "display equation" and any(c.isdigit() for c in _differing(issue)):
         return "high", "a number in the text"
     return "medium", f"{typ or 'unplaced'} text" if kind != "display equation" else "a formula"

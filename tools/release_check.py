@@ -3,7 +3,7 @@ For each accepted L1-3 edit: the new output either has it already (its new text,
 issue covering its old text (same page, sharing a stretch of characters with the old text or with the issue the
 edit answered). Anything else is a miss, i.e. a regression.
 usage: release_check.py RUNDIR --l13 DIR [--prev PREVROOT]   (DIR: the L1-3 claims.jsonl, gate.json, items.jsonl, revoked.json)
-With --prev, the previous version's own edits (checks/edits.json) are checked the same way: still made, or
+With --prev, the previous version's own edits (edits.json; checks/edits.json before 0.5.18) are checked the same way: still made, or
 raised as an issue (listed: fixed before, an open issue now), else a miss.   (claims in revoked.json are left out)"""
 import collections, json, re, sys, difflib
 from pathlib import Path
@@ -129,12 +129,13 @@ if "--prev" in args:
     out = []
     for pta, doc in docs:
         pd, nd = docdir(P, pta, doc), docdir(R, pta, doc)
-        if not (pd / "checks" / "edits.json").exists() or not (nd / "full.md").exists():
+        pe = next((f for f in (pd / "edits.json", pd / "checks" / "edits.json") if f.exists()), None)
+        if pe is None or not (nd / "full.md").exists():
             continue
         pmd, nmd = ws((pd / "full.md").read_text()), ws((nd / "full.md").read_text())
         issues = json.loads((nd / "issues.json").read_text()) if (nd / "issues.json").exists() else []
         groups = collections.defaultdict(list)
-        for e in json.loads((pd / "checks" / "edits.json").read_text()):
+        for e in json.loads(pe.read_text()):
             groups[ws(e["old"]), ws(e["new"])].append(e)
         for (old, new), es in groups.items():
             if old == new:

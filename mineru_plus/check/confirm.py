@@ -194,6 +194,10 @@ def _crop(doc, page, r, mark, path):
 
 def text_at(D, doc, issue, page, r, mark, at_md):
     """(start, end) of full.md printed at a place of the issue, or None"""
+    if issue.get("md_span"):
+        # the check found the issue's text once in the final full.md (check/colorder.py): its place, not the box's
+        # (11-27, PTA-100 p15: the box of a link gave the side note that prints the same address)
+        return tuple(issue["md_span"])
     pg = LY.page(doc, page - 1)
     if issue["kind"] in ("disagreement", "text only the primary read"):
         # a passage the check found by its words: the place in full.md whose surroundings are the issue's
