@@ -497,6 +497,9 @@ def _parse(pdf, out, src, source=None):
         md, edits = md0, []
     (out / "checks" / "disagreements.json").write_text(json.dumps(subs, ensure_ascii=False, indent=1))
     (out / "edits.json").write_text(json.dumps(edits, ensure_ascii=False, indent=1))
+    # the same list where versions before 0.5.18 wrote it: the paper line's comparison scripts (l1_tools, 11-05) read
+    # checks/edits.json and would find no edits, without an error (checks/ is not promised; kept so they do not mislead)
+    (out / "checks" / "edits.json").write_text(json.dumps(edits, ensure_ascii=False, indent=1))
     lap("tables and later checks")
     groups = substitution_groups(subs)
     (out / "checks" / "substitutions.json").write_text(json.dumps(groups, ensure_ascii=False, indent=1))
