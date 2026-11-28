@@ -145,7 +145,7 @@ Design rules:
   tables, captions and margin notes may stand anywhere. Not checked: the order of lines inside one block, and pages
   laid out right to left (report.md lists both).
 - **A picture's text is not read.** The reader's transcriptions of figures are taken out of full.md and not kept,
-  and logos and badges in the margins (jev tells them from printed text) are left out.
+  and logos and badges, in the margins or typed as body text (jev tells them from printed text on the block's own crop), are left out; where only a crop with a picture beside it reads as a picture, the text is kept and reported.
 
 ## Output
 
