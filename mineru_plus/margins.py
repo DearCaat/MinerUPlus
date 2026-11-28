@@ -100,6 +100,117 @@ def _pictures(asked, work):
     return {q["key"]: v.get(q["id"], "not judged") for q in qs}
 
 
+BODY = ("text", "paragraph_title")
+SHORT = 6              # words: a badge's text ('Check for updates'); longer blocks are not asked
+
+
+def _beside(pg, r, drawings, images):
+    """a picture (a raster image, or a drawing with curves) on the line of the box, inside it or right beside it
+    (within one line height), apart from the layer words: the icon of a badge whose text the box holds (11-28,
+    PTA-123 and PTA-428: the crossmark icon left of the box, its text in the layer, so the layer confirmed the block)"""
+    words = [pymupdf.Rect(w[:4]) for w in LY.words(pg, r)]
+    h = r.height
+    near = pymupdf.Rect(r.x0 - h, r.y0, r.x1 + h, r.y1)
+    out = []
+    for q in [pymupdf.Rect(d["rect"]) for d in drawings if any(it[0] == "c" for it in d["items"])] + \
+             [pymupdf.Rect(i["bbox"]) for i in images]:
+        ov = min(q.y1, r.y1) - max(q.y0, r.y0)
+        if 0.5 * h <= q.height <= 3 * h and ov >= 0.5 * min(h, q.height) and q.intersects(near) and \
+                not any(q.intersects(w) for w in words):
+            out.append(q)
+    return out
+
+
+def body_badges(pdf, mdir, md, work=None, apply=True):
+    """Logos and badges the reader typed as body text (a 'Check for updates' badge under the title): not written
+    (FIG-1, 解-7), like the margin ones. Each short body block the layer does not confirm or that has a picture in or
+    beside it is asked of jev, the question of the margin blocks, on a crop of its own box. A block jev calls a
+    picture there is taken out of full.md where it stands as a paragraph of its own, found once; otherwise it stays
+    and is an open issue. Where the box holds printed text but a picture stands beside it, the block is asked again
+    with the picture in the crop; a picture there leaves the role unclear: written and an open issue, not taken out
+    (11-28: with the picture in the crop jev called pictures the printed heading 'HHS Public Access' beside the HHS
+    emblem and a figure's label 'Human' beside a speech bubble; on its own box, badges whose icon is in the box).
+    Measured 11-28 before use: on the 63 dev documents, of 173 blocks asked on their own box jev called 11 pictures,
+    all 'Check for updates' badges, and the 162 others printed (form headings, labels, short lines). Held out (17
+    documents: holdout_1120 and the paper line's r1122 parses), 71 asked: 5 pictures, the 4 badges those documents
+    print and a journal's word mark ('Cytometry Part A'), 66 printed; no printed text taken out. Returns (md, stats, issues, left_out {(page, block)}, verdicts)."""
+    pdf = pymupdf.open(pdf) if not isinstance(pdf, pymupdf.Document) else pdf
+    asked, cands, stats = {}, [], collections.Counter()
+    for pg, bl in sorted(MR.pages(mdir).items()):
+        page = drawn = imgs = None
+        for bi, b in bl:
+            text = (b.get("content") or "").strip()
+            if b["type"] not in BODY or not b.get("bbox") or not text or len(text.split()) > SHORT:
+                continue
+            if page is None:
+                page = LY.page(pdf, pg - 1)
+                drawn, imgs = page.get_cdrawings(), page.get_image_info()
+            box = pymupdf.Rect(b["bbox"][0] * page.rect.width, b["bbox"][1] * page.rect.height,
+                               b["bbox"][2] * page.rect.width, b["bbox"][3] * page.rect.height) * page.derotation_matrix
+            lay = layer_tokens(pdf, pg, b["bbox"])
+            shown = LINK.sub(r"\1", text)
+            lc = "".join(c for w in lay for ch in w for c in DR._norm_char(ch))
+            bc = "".join(c for c, _ in DR.plain_map(shown))
+            equal = (lc == bc and not _splits_word(lay, shown)) or _same_words(lay, shown)
+            pics = _beside(page, box, drawn, imgs)
+            if equal and not pics and not _outlined(page, box, drawn):
+                continue
+            key = (text, (pg, bi))
+            asked[key] = (page, box)
+            wide = None
+            if pics:
+                crop = pymupdf.Rect(box)
+                for q in pics:
+                    crop |= q
+                wide = (text, (pg, bi, "with the picture beside"))
+            cands.append({"page": pg, "block": bi, "type": b["type"], "text": text, "key": key, "wide": wide,
+                          "crop": crop if pics else None, "pg": page})
+    stats["short body blocks asked (jev)"] = len(asked)
+    seen = {}
+    if asked and work is not None:
+        Path(work).mkdir(parents=True, exist_ok=True)
+        seen = _pictures(asked, work)
+        again = {c["wide"]: (c["pg"], c["crop"]) for c in cands if c["wide"] and seen.get(c["key"]) == "printed"}
+        if again:
+            seen.update(_pictures(again, work))
+    issues, left_out, verdicts = [], set(), []
+    for c in cands:
+        v = seen.get(c["key"], "not asked")
+        vw = seen.get(c["wide"]) if c["wide"] else None
+        verdicts.append({k: x for k, x in c.items() if k not in ("key", "wide", "crop", "pg")} |
+                        {"verdict": v, "verdict_with_picture": vw})
+        if v == "printed" and vw == "logo":
+            stats["body blocks: printed, a picture beside (open issues)"] += 1
+            issues.append({"kind": "body block: a picture or printed text, not settled", "page": c["page"],
+                           "block": c["block"], "type": c["type"], "text": c["text"],
+                           "why": "jev: printed text on its own box, a picture with the picture beside it in the crop "
+                                  "(a badge's text beside its icon, or a heading beside an emblem); written"})
+            continue
+        if v == "printed":
+            continue
+        if v != "logo":
+            stats["body blocks: picture or printed text not settled (jev)"] += 1
+            issues.append({"kind": "body block: a picture or printed text, not settled", "page": c["page"],
+                           "block": c["block"], "type": c["type"], "text": c["text"], "why": f"jev: {v}"})
+            continue
+        cur = DR.locate(md, c["text"]) if len(c["text"]) >= 3 else None
+        s = md.find(cur) if cur else -1
+        e = s + len(cur) if cur else -1
+        whole = cur and (s == 0 or md[max(0, s - 2):s] == "\n\n" or md[s - 1:s] == "\n") and md[e:e + 1] in ("\n", "")
+        if not whole:
+            stats["badges not found once as a paragraph, written as read (open issues)"] += 1
+            issues.append({"kind": "logo or badge written as text", "page": c["page"], "block": c["block"],
+                           "type": c["type"], "text": c["text"],
+                           "why": "jev sees a picture here; its text is not found once as a paragraph of its own in "
+                                  "full.md, so it was not taken out"})
+            continue
+        stats["badges typed as body text (jev), left out"] += 1
+        left_out.add((c["page"], str(c["block"])))
+        if apply:
+            md = md[:s] + md[e:].lstrip("\n") if s == 0 else md[:s].rstrip("\n") + "\n\n" + md[e:].lstrip("\n")
+    return md, dict(stats), issues, left_out, verdicts
+
+
 def add(pdf, mdir, md, no_layer_pages=(), work=None):
     pdf = pymupdf.open(pdf) if not isinstance(pdf, pymupdf.Document) else pdf
     pages = MR.pages(mdir)

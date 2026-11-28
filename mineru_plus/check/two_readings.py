@@ -433,7 +433,13 @@ def compare(primary_dir, oxr_dir):
                 if k == "content" and _elsewhere(at, i1, i2, bt[j1:j2]):
                     k = "reading order"
                 stats["sub_" + k] = stats.get("sub_" + k, 0) + 1
-                if k == "reading order":         # unrelated runs paired: both sides are left over
+                # unrelated runs paired: both sides are left over, and each is checked as text one reader read
+                # alone (check/unread.py, omissions.py); the order itself is not reported here, it is checked against
+                # the page layout (check/colorder.py). 11-28, the 26 documents of the release set: all 27 such pairs
+                # were a running head, a panel label, a caption or a lone symbol against unrelated text of the other
+                # reader, none a misplaced block; the one garbled line among them (PTA-123 p28) is reported as text
+                # only the primary read
+                if k == "reading order":
                     left_a += range(i1, i2); left_b += range(j1, j2)
                 bis = list(dict.fromkeys(a[i][1] for i in range(i1, i2)))
                 typ, b = MR.unit(A[pg], bis[0])

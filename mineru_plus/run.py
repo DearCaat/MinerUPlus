@@ -570,6 +570,11 @@ def _parse(pdf, out, src, source=None):
     checks["marks"] = {"marked boxes": len(marked), "summary": f"{len(marked)} check boxes holding a mark drawn as an "
                        f"image, written to the closing section with their column and row"}
     md, mst, mi, logos = MG.add(pdf, mdir, md, set(prof["pages_without_text_layer"]), out / "checks" / "margins")
+    # badges the reader typed as body text, asked the same way (margins.body_badges; FIG-1)
+    md, bst, bi, blogos, _ = MG.body_badges(pdf, mdir, md, out / "checks" / "margins")
+    logos |= blogos
+    mi += bi
+    mst = {**mst, **bst}
     # a logo is a picture: what the primary read in it is no text OXR missed (11-03, PTA-05: a side note 'CellPress')
     issues = [i for i in issues if not (i["kind"] == "text only the primary read" and
                                         (i["page"], str(i.get("block"))) in logos)]
@@ -578,7 +583,9 @@ def _parse(pdf, out, src, source=None):
                           f"equal the text layer, {mst.get('differs from the text layer', 0)} differ (open issues), "
                           f"{mst.get('unverified (no text layer)', 0)} on pages without a text layer; "
                           f"{mst.get('logos and badges (jev), left out', 0)} logos and badges left out (jev; a picture's "
-                          f"text is not read), {mst.get('picture or printed text not settled (jev)', 0)} not settled (open issues)"}
+                          f"text is not read), {mst.get('picture or printed text not settled (jev)', 0)} not settled (open issues); "
+                          f"of {mst.get('short body blocks asked (jev)', 0)} short body blocks asked, "
+                          f"{mst.get('badges typed as body text (jev), left out', 0)} badges left out of the running text"}
     issues += mi
     if "characters" in checks:            # disagreements a later step settled (dropped, retyped formulas, tables)
         issues, later = _settled_later(md, subs, issues, md0)
@@ -632,11 +639,6 @@ def _parse(pdf, out, src, source=None):
                                f"not compared"}
     unchecked.append("reading order inside one block (lines of two columns the reader merged into one block) and "
                      "pages laid out right to left: not checked")
-    # 11-27: 'Check for updates' badges were written as body text on 5 of the 63 dev documents; the picture test
-    # (margins.py) asks jev only of margin blocks, and of the 1329 short body blocks 160 are not confirmed by the
-    # layer, most of them printed form headings: leaving out what jev calls a picture there is not yet measured
-    unchecked.append("logos and badges the reader typed as body text (a 'Check for updates' badge under the title): "
-                     "not told from printed text, written as read")
     lap("reading order")
     # issues a look at the page settles (check/confirm.py): closed where jev and the page judge both see the parse print
     # what the page prints (11-18: of the paper line's issues 3 in 4 were settled 'no change', each by an agent session)
