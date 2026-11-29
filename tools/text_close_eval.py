@@ -11,7 +11,7 @@ DOCS: lines {parse_dir, pdf}. Writes WORK/rows.jsonl; copies the crop of every c
 
 Outcome (11-20), not adopted: on the development parses (32, the paper line's; PTA-000123's main is among them twice) 17 closes at 12 places, all printing what
 the page prints (five em dashes the layer holds as U+2014, six hollow-circle bullets, one drug name); on 10 held-out
-papers (seed 20261120, holdout_1120/draw.json) 88 disagreements, 24 askable, 0 closes: there the primary was mostly
+papers (seed 20261120, DearCaat/pathtrove-holdout mineru_plus/hold_1120.json) 88 disagreements, 24 askable, 0 closes: there the primary was mostly
 wrong or the difference a matter of convention ('STAR★METHODS' where the primary and a symbol font's layer both have
 '+', small capitals, a line-break hyphen). Too few closes for a route in the product; the two-source requirement
 did keep the layer's '+' and the judge's 'visualisation' for a printed 'visualidation' from closing anything.
