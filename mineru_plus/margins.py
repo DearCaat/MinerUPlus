@@ -123,7 +123,7 @@ def _beside(pg, r, drawings, images):
 
 def body_badges(pdf, mdir, md, work=None, apply=True):
     """Logos and badges the reader typed as body text (a 'Check for updates' badge under the title): not written
-    (FIG-1, 解-7), like the margin ones. Each short body block the layer does not confirm or that has a picture in or
+    (contract common/mineru_plus FIG-1), like the margin ones. Each short body block the layer does not confirm or that has a picture in or
     beside it is asked of jev, the question of the margin blocks, on a crop of its own box. A block jev calls a
     picture there is taken out of full.md where it stands as a paragraph of its own, found once; otherwise it stays
     and is an open issue. Where the box holds printed text but a picture stands beside it, the block is asked again
