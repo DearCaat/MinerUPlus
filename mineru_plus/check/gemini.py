@@ -373,7 +373,7 @@ def judge(pdf, items, work, placed):
             lines.append(f"#{n}:\n  A: {L} [[ {a} ]] {R}\n  B: {L} [[ {b} ]] {R}")
         body = (INSTR + "\n\nItems:\n" + "\n".join(lines) +
                 '\n\nAnswer with JSON only, one key per item: {"1": "A" | "B" | "neither", ...}')
-        k = JC.key(page.info(), body, [JC.file_hash(x) for x in sheets])
+        k = JC.key(JC.judge_info(page), body, [JC.file_hash(x) for x in sheets])
         hit = JC.get(cache, k)
         if hit is not None:
             res[order] = hit["answer"], hit.get("usage"), None

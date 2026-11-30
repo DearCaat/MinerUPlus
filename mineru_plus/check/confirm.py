@@ -297,7 +297,7 @@ def ask_model(qs, work):
                     "; ".join(f'"{c}" = {t}' for c, t in opts) + "\n\nItems:\n" + "\n\n".join(lines) +
                     '\n\nAnswer with JSON only, one key per item: {"1": "' + opts[0][0] + '" | "' + opts[1][0] +
                     '", ...}')
-            k = JC.key(page.info(), body, [JC.file_hash(x) for x in sheets])
+            k = JC.key(JC.judge_info(page), body, [JC.file_hash(x) for x in sheets])
             hit = JC.get(cache, k)
             if hit is not None:
                 ans = hit["answer"]
@@ -406,7 +406,7 @@ def ask_reading(qs, work, sessions=READINGS):
             # sheets an earlier session was shown (one crop reversed is itself) are asked again, the session in the key:
             # without it the second reading was the cached first (11-20, held-out PTA-000719 p.18 closed on one
             # reading); other sheets keep their keys, so their cached readings stand
-            k = JC.key(page.info(), READ, hs, *([s] if hs in asked else []))
+            k = JC.key(JC.judge_info(page), READ, hs, *([s] if hs in asked else []))
             asked.append(hs)
             hit = JC.get(cache, k)
             if hit is not None:

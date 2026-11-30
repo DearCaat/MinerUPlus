@@ -6,8 +6,15 @@ names it; the CLI chooses the model itself, so this is only reported), "timeout_
 An empty answer with no tokens used is treated as the route failing (quota cooldown, too many sessions at once); it is
 retried after a pause.
 """
-import json, re, subprocess, time
+import hashlib, json, re, subprocess, time
 from pathlib import Path
+
+PROMPT_HEAD = ("The image files below contain strips cut from pages of a scientific paper. Read every image file "
+               "with your file reading tool (read them all; do not run any other command and do not write any "
+               "file).\n\nImage files:\n")
+# what the answers kept in the judge cache before 11-30 were given with: left out of the cache key while unchanged,
+# so those answers keep their keys; a change puts it in the key and old answers no longer match (入-17)
+KEPT_WITH = {"prompt": "c894c9e6e94f"}
 
 
 class PageJudge:
@@ -20,10 +27,13 @@ class PageJudge:
     def info(self):
         return {"command": Path(self.command).name, **({"model": self.model} if self.model else {})}
 
+    def key_info(self):
+        """info() and what else shapes the answer: the prompt head (the CLI sets its own sampling)"""
+        extra = {"prompt": hashlib.sha256(PROMPT_HEAD.encode()).hexdigest()[:12]}
+        return {**self.info(), **{k: v for k, v in extra.items() if KEPT_WITH.get(k) != v}}
+
     def session(self, body, sheets, cwd):
-        prompt = ("The image files below contain strips cut from pages of a scientific paper. Read every image file "
-                  "with your file reading tool (read them all; do not run any other command and do not write any "
-                  "file).\n\nImage files:\n" + "\n".join(str(s) for s in sheets) + "\n\n" + body)
+        prompt = PROMPT_HEAD + "\n".join(str(s) for s in sheets) + "\n\n" + body
         err = None
         for k in range(self.attempts):
             try:

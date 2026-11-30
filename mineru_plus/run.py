@@ -682,6 +682,7 @@ def _parse(pdf, out, src, source=None):
         "open_issues": len(issues),
         "open_issues_by_kind": dict(collections.Counter(i["kind"] for i in issues).most_common()),
         "unchecked": unchecked,
+        "judge_cache": JC.counts(),       # answers read from the judge cache and asked anew, per judge (入-17)
     }
     (out / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
     (out / "report.md").write_text(render(report))

@@ -18,6 +18,8 @@ RETRY_CODES = (429, 500, 502, 503, 504)
 ATTEMPTS, WAIT_S = 3, 5
 PAGE_PREAMBLE = ("The attached images are sheets of strips cut from pages of a scientific paper, numbered as the items "
                  "below. Read every sheet before answering.")
+# what the answers kept in the judge cache before 11-30 were given with (see backends/agy.py KEPT_WITH, 入-17)
+PAGE_KEPT_WITH = {"prompt": "cc0e4540842c", "temperature": 0, "max_tokens": 4096}
 
 
 def png_data_url(data):
@@ -159,6 +161,13 @@ class PageJudge:
 
     def info(self):
         return {"model": self.model}
+
+    def key_info(self):
+        """info() and what else shapes the answer: the preamble and the sampling settings"""
+        import hashlib
+        extra = {"prompt": hashlib.sha256(PAGE_PREAMBLE.encode()).hexdigest()[:12], "temperature": self.temperature,
+                 "max_tokens": self.max_tokens}
+        return {**self.info(), **{k: v for k, v in extra.items() if PAGE_KEPT_WITH.get(k) != v}}
 
     def session(self, body, sheets, cwd):
         content = [{"type": "text", "text": PAGE_PREAMBLE + "\n\n" + body}]
