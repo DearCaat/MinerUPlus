@@ -397,9 +397,13 @@ def char_edits(block, items):
         r0, r1 = s["raw_span"]
         ks = [k for k, r in enumerate(idx) if r0 <= r < r1]
         # citation numbers OXR glued to the end of a word are superscripts check/dropped.py writes from the layer
-        # (10-29: 'PanopTILs32'); they are not written here as plain digits
+        # (10-29: 'PanopTILs32'); they are not written here as plain digits. Only where the primary has no characters
+        # for the number: where it has, they are the number misread (11-30, PTA-000123 p15: the primary's '1.I.I'
+        # against OXR's '1.1.1' was cut to '1.1.' and written so, the last 'I' deleted instead of read as '1')
         if ks and not re.search(r"\d\W*$", text[ks[0]:ks[-1] + 1]):
-            s["oxr_text"] = re.sub(r"(?<=[^\W\d_]|[.,;:)])\d+(?:[,–-]\d+)*$", "", s["oxr_text"])
+            cut = re.sub(r"(?<=[^\W\d_]|[.,;:)])\d+(?:[,–-]\d+)*$", "", s["oxr_text"])
+            if len(text[ks[0]:ks[-1] + 1]) <= len(cut):
+                s["oxr_text"] = cut
         ops = _by_chars(block, s, text, idx, ks, once, spans) if ks else None
         if ops:
             regs += [[a, b, [(a, b, s, t)], False] for a, b, t in ops]

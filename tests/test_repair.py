@@ -16,6 +16,24 @@ class PunctuationAfterFormula(unittest.TestCase):
         self.assertEqual(RP.char_edits(b, [s])[0], "in terms of 𝑚 $R ^ { 2 }$.")
 
 
+class CitationNumberOrMisreadDigit(unittest.TestCase):
+    # 11-30, PTA-000123 p15: 'AutoGluon (version 1.1.1)' read '1.I.I'; OXR's trailing '1' was taken for a citation
+    # number and cut, and the edit deleted the last 'I'
+    def test_misread_digit_after_a_period_is_written(self):
+        b = "AutoGluon (version $\\mathbf { 1 . I . I } ) ^ { 7 1 }$ to train"
+        a = b.index("1 . I")
+        s = {"raw_span": [a, a + len("1 . I . I")], "oxr_text": "1.1.1", "by": "text layer (look-alike characters)"}
+        new = RP.char_edits(b, [s])[0]
+        self.assertIn("1.1.1", new.replace(" ", ""))
+
+    def test_glued_citation_number_is_still_cut(self):
+        b = "the PanopTlLs dataset"
+        a = b.index("PanopTlLs")
+        s = {"raw_span": [a, a + len("PanopTlLs")], "oxr_text": "PanopTILs32", "by": "jev (exactly printed)"}
+        RP.char_edits(b, [s])
+        self.assertEqual(s["oxr_text"], "PanopTILs")       # the number is left to check/dropped.py
+
+
 class LocateEditedBlock(unittest.TestCase):
     # 10-30, frontiers: a character edit in the last 40 characters of the abstract hid the block from check/dropped
     def test_block_edited_at_its_end(self):
