@@ -554,6 +554,10 @@ def _parse(pdf, out, src, source=None):
         checks["characters"]["summary"] = "not compared (the second reader failed); " + checks["characters"]["summary"]
     unchecked += ["page headers, footers and page numbers: checked against the text layer only (coverage); a "
                   "broken layer there is not caught (OXR output has no headers or footers)",
+                  # MinerUPlus#4 (11-30): on the 26 release-check documents no such letter was found; the two readers
+                  # and the dropped check catch the other cases (PTA-000570 p10: OXR read the 'j', the page judge took it)
+                  "a letter in a formula with stacked scripts that both readers read as the same other letter: caught "
+                  "only where the text layer's letter is printed nowhere else in the block",
                   ]
     if oxr_ok:                            # tables without a layer and equations: against OXR's reading
         checks["tables_without_layer"], ti = _tables(pdf, mdir, odir, out, {(t["page"], t["block"]) for t in found_t})
