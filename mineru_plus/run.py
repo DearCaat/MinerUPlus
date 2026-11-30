@@ -738,7 +738,8 @@ def render(r):
     lines = [f"# mineru_plus {r['version']} ({r.get('commit') or 'no commit'}) — {Path(r['input']).name}", "",
              f"{s['pages']} pages" + (f"; no text layer on pages {s['pages_without_text_layer']}"
                                       if s["pages_without_text_layer"] else "; every page has a text layer") + ".",
-             "Readers: " + ", ".join(f"{k}" + (" (FAILED)" if "failed" in v else "") for k, v in r["readers"].items()) + ".",
+             "Readers: " + ", ".join(f"{k}" + (" (FAILED)" if "failed" in v else f" ({v.get('version') or 'version not reported'})")
+                                     for k, v in r["readers"].items()) + ".",
              f"Figures: {fg['figures']} (figures.json: page, box, image); a picture's text is not read: "
              f"{fg.get('transcriptions_dropped', 0)} transcriptions the reader wrote of them taken out of full.md and "
              f"not kept.", ""]
@@ -778,6 +779,8 @@ def receipt(r, out):
     failed = [k for k, v in r["readers"].items() if "failed" in v]
     ch = r["checks"].get("characters", {})
     lines = [f"mineru_plus {r['version']} ({r.get('commit') or 'no commit'}) — {r['input']}",
+             "readers: " + ", ".join(f"{k} ({v.get('version') or 'version not reported'})" for k, v in r["readers"].items()
+                                     if "failed" not in v),
              f"{s['pages']} pages" + (f", no text layer on pages {s['pages_without_text_layer']}"
                                       if s["pages_without_text_layer"] else "")
              + (f"; READER FAILED: {', '.join(failed)}" if failed else ""),

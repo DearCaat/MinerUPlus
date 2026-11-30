@@ -11,8 +11,25 @@ from .. import backends
 def read(pdf, out_dir):
     out_dir = Path(out_dir)
     if (out_dir / "structured_content.json").exists():
-        return json.loads((out_dir / "reader_meta.json").read_text())
-    return backends.get("primary_reader").read(Path(pdf), out_dir)
+        meta = json.loads((out_dir / "reader_meta.json").read_text())
+    else:
+        meta = backends.get("primary_reader").read(Path(pdf), out_dir)
+    v = version(out_dir)
+    return {**meta, "version": v} if v else meta
+
+
+def version(out_dir):
+    """the reader's version as its own output gives it (middle_json.json metadata.producer, MinerU 4.1 and later), or
+    None. Read from the output, not the service, so a cached reading reports the version that made it (11-30: the
+    gateway moved from MinerU 4.1.2 to 4.2.3 and no report showed which one a parse came from)"""
+    f = Path(out_dir) / "middle_json.json"
+    try:
+        prod = json.loads(f.read_text()).get("metadata", {}).get("producer") or {}
+    except (OSError, ValueError):
+        return None
+    if prod.get("version"):
+        return f"{prod.get('name') or 'mineru'} {prod['version']}"
+    return None
 
 
 def markdown(out_dir):

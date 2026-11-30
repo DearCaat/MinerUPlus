@@ -104,3 +104,15 @@ class ReportBackendsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReaderVersion(unittest.TestCase):
+    # 11-30: the gateway moved from MinerU 4.1.2 to 4.2.3; the version is read from the reader's own output
+    def test_version_from_middle_json(self):
+        import json, tempfile
+        from pathlib import Path
+        from mineru_plus.readers import mineru as MR
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(MR.version(d))
+            (Path(d) / "middle_json.json").write_text(json.dumps({"metadata": {"producer": {"name": "mineru", "version": "4.2.3"}}}))
+            self.assertEqual(MR.version(d), "mineru 4.2.3")
