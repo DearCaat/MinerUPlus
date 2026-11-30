@@ -65,6 +65,15 @@ def fixed_alike(it, e, md, side=20):
     return after in m and before not in m
 
 
+BOLD = re.compile(r"\\(?:pmb|boldsymbol|mathbf|bm)(?![A-Za-z])")
+
+
+def latex_flat(s):
+    """text with LaTeX spelling set aside: bold commands as one, no spaces, no grouping braces"""
+    s = BOLD.sub(r"\\bold", s).replace("\\{", "\\lbrace").replace("\\}", "\\rbrace")
+    return re.sub(r"[\s{}]", "", s)
+
+
 rows, miss, DETAIL, LOGO = [], [], {}, []
 for c in claims:
     if c["decision"] != "edit" or not gate.get(c["id"], "").startswith("accepted") or c["id"] in revoked:
@@ -86,6 +95,14 @@ for c in claims:
         # once formula markup is set aside ('std , } \end{array}$ with' and 'std } \end{array}$ , with' read alike)
         if fixed_alike(it, e, md):
             states.append("fixed (alike)"); continue
+        # the same formula in another LaTeX spelling: a reader version writes '\\boldsymbol{x}_i' where the claim was
+        # made on '\\pmb { x } _ { i }' (11-30, MinerU 4.2.3 on PTA-000123 #13 read the formula right itself); listed
+        # apart from 'fixed' so it can be looked at
+        # only where the edit changes more than spacing and grouping: a spacing edit ('Intern ational') reads alike
+        # with them set aside and would pass unfixed (seen 11-30 on PTA-000123 #35, PTA-000465 mmc1 #28)
+        L, fo, fn = latex_flat(md), latex_flat(old), latex_flat(new)
+        if fn and fo != fn and fo not in fn and fn in L and fo not in L:
+            states.append("fixed (other LaTeX spelling)"); continue
         cover = [i for i in issues if (page is None or i.get("page") in (page, None) or page in (i.get("pages") or []))
                  and any(overlap(t, old) or any(ws(t) and ws(t) == ws(o) for o in orig)
                          for t in texts(i))]
@@ -112,7 +129,7 @@ if "--detail" in args:
     import collections
     print(collections.Counter(s for v in DETAIL.values() for s in v))
     for k, v in DETAIL.items():
-        if any(s.startswith("issue") for s in v): print("   ", k, v)
+        if any(s.startswith("issue") or s.startswith("fixed (") for s in v): print("   ", k, v)
 
 
 # the previous version's own edits: kept, or raised as an issue; never silently lost (解-6: a fix that turns into an
